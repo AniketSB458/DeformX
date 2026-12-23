@@ -1,0 +1,12 @@
+{
+  "dataset_version": "v1_1500",
+  "frozen": false,
+  "updated_at": "2026-12-23T12:51:11.484428+00:00",
+  "checksums_sha256": {
+    "simulation_metadata.csv": "899eb3c3653f27e0792c33da80ec72662e46808f103584c7efa662b3de51cb36",
+    "train.csv": "3541849270c280aa774fa3ac94fd9846a463ccc9d497502f8200b3a42216aafa",
+    "validation.csv": "948fa0a52e962ab1e5208bc2af08f46ccb8769cd06a2610c6fd6c3476faedd8e",
+    "test.csv": "46e03cad702aec4d48d06dda23d1fcf60260752832bf0a48fe63149b95e807d7",
+    "out_of_range.csv": "bfaebc2d1cf0bec1c8102e5dd2df8ae311f4bc5110fd67f3f62f9ce8cacbed60"
+  }
+}
