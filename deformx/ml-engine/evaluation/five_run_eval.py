@@ -21,7 +21,7 @@ if str(ML_ENGINE_DIR) not in sys.path:
 
 from models.b0_analytical import predict_b0  # noqa: E402
 from models.m1_classical import train_and_evaluate_m1  # noqa: E402
-from models.m2_unet import train_and_evaluate_m2  # noqa: E402
+from models.m2_unet import load_unet_tensors, train_and_evaluate_m2  # noqa: E402
 
 SEEDS = [42, 101, 202, 303, 404]
 
@@ -108,7 +108,23 @@ def run_five_seed_comparison(
     m1_oor_runs: List[Dict[str, Any]] = []
     m2_oor_runs: List[Dict[str, Any]] = []
 
+    stress_scale = max(float(train_df["max_von_mises_mpa"].max()), 50.0)
+    disp_scale = max(float(train_df["max_deformation_mm"].max()), 0.01)
+    X_tr, Y_tr, M_tr, H_tr = load_unet_tensors(train_df, ds_path, stress_scale, disp_scale)
+    X_va, Y_va, M_va, H_va = load_unet_tensors(val_df, ds_path, stress_scale, disp_scale)
+    X_te, Y_te, M_te, H_te = load_unet_tensors(test_df, ds_path, stress_scale, disp_scale)
+    preloaded_m2: Dict[str, Any] = {
+        "stress_scale": stress_scale,
+        "disp_scale": disp_scale,
+        "train": (X_tr, Y_tr, M_tr, H_tr),
+        "val": (X_va, Y_va, M_va, H_va),
+        "test": (X_te, Y_te, M_te, H_te),
+    }
+    if len(oor_df) > 0:
+        preloaded_m2["oor"] = load_unet_tensors(oor_df, ds_path, stress_scale, disp_scale)
+
     for s in seeds:
+        print(f"[5-Run Eval] Seed {s}...", flush=True)
         m1_out = train_and_evaluate_m1(
             train_df, val_df, test_df, oor_df=oor_df if len(oor_df) > 0 else None,
             algo=m1_algo, seed=s,
@@ -122,7 +138,7 @@ def run_five_seed_comparison(
         m2_out = train_and_evaluate_m2(
             train_df, val_df, test_df, dataset_dir=ds_path,
             oor_df=oor_df if len(oor_df) > 0 else None,
-            seed=s, epochs=m2_epochs,
+            seed=s, epochs=m2_epochs, preloaded=preloaded_m2,
         )
         te_res = m2_out["test"]
         m2_m = compute_scalar_metrics(y_te_s, te_res["pred_peak_stress"], y_te_d, te_res["pred_max_disp"])
@@ -164,6 +180,15 @@ def run_five_seed_comparison(
             "M2": _aggregate_runs(m2_oor_runs),
         }
 
+    # Sample-size learning curve (how many FEA cases are needed)
+    sample_sizes = [n for n in (150, 300, 500, 750, len(train_df)) if n <= len(train_df)]
+    sample_learning_curve: List[Dict[str, Any]] = []
+    for n_cases in sample_sizes:
+        sub_tr = train_df.iloc[:n_cases]
+        m1_lc = train_and_evaluate_m1(sub_tr, val_df, test_df, algo=m1_algo, seed=seeds[0])
+        lc_m = compute_scalar_metrics(y_te_s, m1_lc["test_pred_stress"], y_te_d, m1_lc["test_pred_disp"])
+        sample_learning_curve.append({"train_cases": int(n_cases), **lc_m})
+
     report = {
         "dataset_dir": str(ds_path),
         "test_count": len(test_df),
@@ -174,6 +199,7 @@ def run_five_seed_comparison(
             "M1": {"algo": m1_algo, "runs": m1_runs, "summary": _aggregate_runs(m1_runs)},
             "M2": {"epochs": m2_epochs, "runs": m2_runs, "summary": _aggregate_runs(m2_runs), "learning_curves": m2_learning_curves},
         },
+        "sample_size_learning_curve": sample_learning_curve,
         "statistical_test_m2_vs_m1": {
             "paired_t_stat": round(float(t_stat), 4),
             "paired_t_pvalue": float(t_pval),

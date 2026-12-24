@@ -273,6 +273,37 @@ export const ModelComparisonPage: React.FC = () => {
             </div>
           ) : null}
 
+          {/* Sample-Size Learning Curve */}
+          {report.sample_size_learning_curve && report.sample_size_learning_curve.length > 0 && (
+            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#0A1022] p-5 text-xs">
+              <h2 className="mb-3 font-semibold uppercase tracking-wider text-slate-300">
+                Sample-Size Learning Curve (How Many FEA Cases Are Needed — M1)
+              </h2>
+              <table className="w-full text-left font-mono">
+                <thead className="border-b border-slate-800 text-[11px] text-slate-400">
+                  <tr>
+                    <th className="py-2 pr-3">Training FEA Cases</th>
+                    <th className="py-2 pr-3">Peak Stress MAPE</th>
+                    <th className="py-2 pr-3">Stress ≤ 5%</th>
+                    <th className="py-2 pr-3">Deflection MAPE</th>
+                    <th className="py-2 pr-3">Deflection ≤ 5%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/60">
+                  {report.sample_size_learning_curve.map((pt) => (
+                    <tr key={pt.train_cases}>
+                      <td className="py-2 pr-3 text-[#00E5FF] font-bold">{pt.train_cases}</td>
+                      <td className="py-2 pr-3 text-white">{pt.peak_stress_mape_pct}%</td>
+                      <td className="py-2 pr-3 text-emerald-400">{pt.peak_stress_within_5pct}%</td>
+                      <td className="py-2 pr-3 text-white">{pt.max_def_mape_pct}%</td>
+                      <td className="py-2 pr-3 text-emerald-400">{pt.max_def_within_5pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {/* M2 Learning Curves Across 5 Seeds */}
           {report.models.M2.learning_curves?.length > 0 && (
             <div className="rounded-2xl border border-slate-800 bg-[#0A1022] p-5 text-xs">

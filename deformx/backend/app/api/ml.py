@@ -24,7 +24,7 @@ if str(ML_ENGINE_DIR) not in sys.path:
 
 from evaluation.five_run_eval import compute_scalar_metrics, run_five_seed_comparison  # noqa: E402
 from models.b0_analytical import predict_b0  # noqa: E402
-from models.m1_classical import build_feature_matrix, train_and_evaluate_m1  # noqa: E402
+from models.m1_classical import build_feature_matrix, compute_physics_scales, train_and_evaluate_m1  # noqa: E402
 from models.m2_unet import train_and_evaluate_m2  # noqa: E402
 
 router = APIRouter(tags=["ML Training & Evaluation"])
@@ -345,8 +345,14 @@ def predict_single_design(payload: SinglePredictRequest) -> Dict[str, Any]:
         with ckpts[-1].open("rb") as f:
             bundle = pickle.load(f)
         X_s = bundle["scaler"].transform(build_feature_matrix(row_df))
-        m1_stress = round(float(bundle["model_stress"].predict(X_s)[0]), 4)
-        m1_disp = round(float(bundle["model_disp"].predict(X_s)[0]), 6)
+        raw_s = float(bundle["model_stress"].predict(X_s)[0])
+        raw_d = float(bundle["model_disp"].predict(X_s)[0])
+        if bundle.get("dimensionless"):
+            sn, ud = compute_physics_scales(row_df)
+            raw_s *= float(sn[0])
+            raw_d *= float(ud[0])
+        m1_stress = round(raw_s, 4)
+        m1_disp = round(raw_d, 6)
         m1_model = ckpts[-1].name
 
     return {

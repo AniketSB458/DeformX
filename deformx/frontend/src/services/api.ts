@@ -232,6 +232,13 @@ export interface ComparisonResponse {
         learning_curves: Array<{ seed: number; train_losses: number[]; val_losses: number[] }>;
       };
     };
+    sample_size_learning_curve?: Array<{
+      train_cases: number;
+      peak_stress_mape_pct: number;
+      peak_stress_within_5pct: number;
+      max_def_mape_pct: number;
+      max_def_within_5pct: number;
+    }>;
     statistical_test_m2_vs_m1: {
       paired_t_stat: number;
       paired_t_pvalue: number;

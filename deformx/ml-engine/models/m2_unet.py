@@ -116,9 +116,10 @@ def train_and_evaluate_m2(
     oor_df: pd.DataFrame | None = None,
     seed: int = 42,
     epochs: int = 20,
-    batch_size: int = 16,
+    batch_size: int = 32,
     lr: float = 1e-3,
     checkpoint_path: str | Path | None = None,
+    preloaded: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     """Train M2 U-Net on train_df ONLY, track val_loss, and evaluate on test_df & oor_df."""
     torch.manual_seed(seed)
@@ -127,15 +128,21 @@ def train_and_evaluate_m2(
     device = torch.device("cpu")
 
     ds_path = Path(dataset_dir)
-    stress_scale = max(float(train_df["max_von_mises_mpa"].max()), 50.0)
-    disp_scale = max(float(train_df["max_deformation_mm"].max()), 0.01)
-
-    X_tr, Y_tr, M_tr, _ = load_unet_tensors(train_df, ds_path, stress_scale, disp_scale)
-    X_va, Y_va, M_va, _ = load_unet_tensors(val_df, ds_path, stress_scale, disp_scale)
-    X_te, Y_te, M_te, H_te = load_unet_tensors(test_df, ds_path, stress_scale, disp_scale)
+    if preloaded is not None:
+        stress_scale = preloaded["stress_scale"]
+        disp_scale = preloaded["disp_scale"]
+        X_tr, Y_tr, M_tr, H_tr = preloaded["train"]
+        X_va, Y_va, M_va, _ = preloaded["val"]
+        X_te, Y_te, M_te, H_te = preloaded["test"]
+    else:
+        stress_scale = max(float(train_df["max_von_mises_mpa"].max()), 50.0)
+        disp_scale = max(float(train_df["max_deformation_mm"].max()), 0.01)
+        X_tr, Y_tr, M_tr, H_tr = load_unet_tensors(train_df, ds_path, stress_scale, disp_scale)
+        X_va, Y_va, M_va, _ = load_unet_tensors(val_df, ds_path, stress_scale, disp_scale)
+        X_te, Y_te, M_te, H_te = load_unet_tensors(test_df, ds_path, stress_scale, disp_scale)
 
     tr_loader = DataLoader(
-        TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(Y_tr), torch.from_numpy(M_tr)),
+        TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(Y_tr), torch.from_numpy(M_tr), torch.from_numpy(H_tr)),
         batch_size=batch_size,
         shuffle=True,
     )
@@ -155,11 +162,19 @@ def train_and_evaluate_m2(
     for _ in range(epochs):
         model.train()
         tr_sum = 0.0
-        for xb, yb, mb in tr_loader:
-            xb, yb, mb = xb.to(device), yb.to(device), mb.to(device).unsqueeze(1)
+        for xb, yb, mb, hb in tr_loader:
+            xb = xb.to(device)
+            yb = yb.to(device)
+            mb = mb.to(device).unsqueeze(1)
+            hb = hb.to(device).unsqueeze(1)
             opt.zero_grad()
             pred = model(xb)
-            loss = (((pred - yb) ** 2) * mb).sum() / mb.sum().clamp_min(1.0)
+            weights = mb * (1.0 + 4.0 * hb)
+            pix_loss = (((pred - yb) ** 2) * weights).sum() / weights.sum().clamp_min(1.0)
+            pred_peak = (pred * mb).amax(dim=(2, 3))
+            true_peak = (yb * mb).amax(dim=(2, 3))
+            peak_loss = ((pred_peak - true_peak) ** 2).mean()
+            loss = pix_loss + 0.5 * peak_loss
             loss.backward()
             opt.step()
             tr_sum += float(loss.item()) * len(xb)
@@ -215,7 +230,10 @@ def train_and_evaluate_m2(
     }
 
     if oor_df is not None and len(oor_df) > 0:
-        X_o, Y_o, M_o, H_o = load_unet_tensors(oor_df, ds_path, stress_scale, disp_scale)
+        if preloaded is not None and "oor" in preloaded:
+            X_o, Y_o, M_o, H_o = preloaded["oor"]
+        else:
+            X_o, Y_o, M_o, H_o = load_unet_tensors(oor_df, ds_path, stress_scale, disp_scale)
         out["oor"] = _predict_split(X_o, M_o, Y_o, H_o)
 
     if checkpoint_path is not None:

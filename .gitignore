@@ -27,4 +27,4 @@ processed/
 *.cvg
 *.sta
 spooles.out
-deformx/storage/simulations/history.json
+deformx/storage/simulations/

@@ -513,9 +513,11 @@ export const FeaContourPanel: React.FC<FeaContourPanelProps> = ({
   };
 
   const meta = FIELD_META[activeField];
+  const safetyFactorSetting = 2;
+  const allowableStressMpa = yieldStrengthMpa / safetyFactorSetting;
   const yieldUtilisationPct = (feaResult.peak_von_mises_mpa / yieldStrengthMpa) * 100;
   const requiredThicknessMm = thickness * (feaResult.peak_von_mises_mpa / yieldStrengthMpa);
-  const isElasticValid = feaResult.peak_von_mises_mpa <= yieldStrengthMpa;
+  const isElasticValid = feaResult.peak_von_mises_mpa <= allowableStressMpa;
 
   return (
     <div className="space-y-6">
@@ -698,15 +700,15 @@ export const FeaContourPanel: React.FC<FeaContourPanelProps> = ({
         >
           {isElasticValid ? (
             <>
-              <strong className="text-white">Linear-elastic solution valid:</strong> peak von Mises
-              stress ({feaResult.peak_von_mises_mpa.toFixed(2)} MPa) is within material yield
-              strength ({yieldStrengthMpa} MPa).
+              <strong className="text-white">Allowable stress check passed (SF = 2):</strong> peak von Mises
+              stress ({feaResult.peak_von_mises_mpa.toFixed(2)} MPa) is within allowable stress (
+              {allowableStressMpa.toFixed(1)} MPa = σy / 2).
             </>
           ) : (
             <>
-              <strong className="text-red-300">Yield limit exceeded:</strong> peak von Mises stress (
-              {feaResult.peak_von_mises_mpa.toFixed(2)} MPa) exceeds material yield strength (
-              {yieldStrengthMpa} MPa). Increase thickness or reduce tensile load.
+              <strong className="text-red-300">Allowable stress warning (SF = 2):</strong> peak von Mises stress (
+              {feaResult.peak_von_mises_mpa.toFixed(2)} MPa) exceeds allowable stress (
+              {allowableStressMpa.toFixed(1)} MPa = σy / 2). Increase thickness or reduce tensile load.
             </>
           )}
         </div>
